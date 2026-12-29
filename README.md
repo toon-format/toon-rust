@@ -477,7 +477,7 @@ Contributions are welcome! Please see [CONTRIBUTING.md](CONTRIBUTING.md) for gui
 
 ```bash
 # Clone the repository
-git clone https://github.com/your-org/toon-rust.git
+git clone https://github.com/toon-format/toon-rust.git
 cd toon-rust
 
 # Run tests

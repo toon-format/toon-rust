@@ -3,7 +3,6 @@ pub mod number;
 pub mod string;
 pub mod validation;
 
-use indexmap::IndexMap;
 pub use literal::{
     is_keyword,
     is_literal_like,
@@ -27,8 +26,9 @@ use crate::{
 };
 
 /// Normalize a JSON value (converts NaN/Infinity to null, -0 to 0).
-pub fn normalize(value: Value) -> Value {
-    normalize_at(value, 0)
+pub fn normalize(mut value: Value) -> Value {
+    normalize_at(&mut value, 0);
+    value
 }
 
 /// Descent is bounded by [`MAX_DEPTH`]: this runs as a whole-tree pre-pass
@@ -36,43 +36,29 @@ pub fn normalize(value: Value) -> Value {
 /// value would abort the process on a stack overflow instead of being
 /// rejected. A subtree past the bound is returned untouched — the encoder
 /// rejects the document at [`MAX_DEPTH`], so it never reaches output.
-fn normalize_at(value: Value, depth: usize) -> Value {
+fn normalize_at(value: &mut Value, depth: usize) {
     if depth > MAX_DEPTH {
-        return value;
+        return;
     }
 
     match value {
-        Value::Number(n) => {
-            // Handle NegInt(0) case - convert to PosInt(0)
-            if let Number::NegInt(0) = n {
-                Value::Number(Number::from(0u64))
-            } else if let Some(f) = n.as_f64() {
-                if f.is_nan() || f.is_infinite() {
-                    Value::Null
-                } else if f == 0.0 && f.is_sign_negative() {
-                    Value::Number(Number::from(0u64))
-                } else {
-                    Value::Number(n)
-                }
-            } else {
-                Value::Number(n)
+        Value::Number(n) => match *n {
+            Number::Float(f) if !f.is_finite() => *value = Value::Null,
+            Number::Float(f) if f == 0.0 && f.is_sign_negative() => *n = Number::PosInt(0),
+            Number::NegInt(0) => *n = Number::PosInt(0),
+            _ => {}
+        },
+        Value::Object(obj) => {
+            for child in obj.values_mut() {
+                normalize_at(child, depth + 1);
             }
         }
-        Value::Object(obj) => {
-            let normalized: IndexMap<String, Value> = obj
-                .into_iter()
-                .map(|(k, v)| (k, normalize_at(v, depth + 1)))
-                .collect();
-            Value::Object(normalized)
-        }
         Value::Array(arr) => {
-            let normalized: Vec<Value> = arr
-                .into_iter()
-                .map(|v| normalize_at(v, depth + 1))
-                .collect();
-            Value::Array(normalized)
+            for child in arr {
+                normalize_at(child, depth + 1);
+            }
         }
-        _ => value,
+        _ => {}
     }
 }
 
@@ -109,24 +95,16 @@ mod tests {
 
     #[test]
     fn test_normalize_nested() {
-        let value = Value::from(json!({
-            "a": f64::NAN,
-            "b": {
-                "c": f64::INFINITY
-            },
-            "d": [1, f64::NAN, 3]
-        }));
+        // Go through the native number type: json!(NaN) would already be null.
+        let mut value = Value::from(json!({"a": 0, "b": {"c": 0}, "d": [1, 0, 3]}));
+        value["a"] = Value::Number(Number::Float(f64::NAN));
+        value["b"]["c"] = Value::Number(Number::Float(f64::INFINITY));
+        value["d"][1] = Value::Number(Number::Float(-0.0));
 
         let normalized = normalize(value);
         assert_eq!(
             normalized,
-            Value::from(json!({
-                "a": null,
-                "b": {
-                    "c": null
-                },
-                "d": [1, null, 3]
-            }))
+            Value::from(json!({"a": null, "b": {"c": null}, "d": [1, 0, 3]}))
         );
     }
 

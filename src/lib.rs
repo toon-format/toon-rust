@@ -18,7 +18,9 @@
 //!   (`-1E+03` decodes as the integer `-1000`). A token whose value is not
 //!   finite in `f64` decodes as a string.
 //! - Host-type normalization (§3) follows `serde::Serialize`; Rust strings are
-//!   always well-formed UTF-8, so unpaired surrogates cannot occur.
+//!   always well-formed UTF-8, so unpaired surrogates cannot occur. A
+//!   fractional `f32` is written with the fewest digits that read back as the
+//!   same `f32`.
 //! - Decoded objects preserve document key order (`serde_json` with
 //!   `preserve_order`), and every key — including `__proto__`, `constructor`,
 //!   and `prototype` — is an ordinary map entry (§15).

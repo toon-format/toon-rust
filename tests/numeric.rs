@@ -1,5 +1,10 @@
 use core::f64;
+use std::collections::BTreeMap;
 
+use serde::{
+    Deserialize,
+    Serialize,
+};
 use serde_json::{
     json,
     Value,
@@ -132,4 +137,104 @@ fn test_exponent_form_normalizes_within_the_integer_domain() {
     // A non-finite token is untouched by the normalization.
     let decoded: Value = decode_default("k: 1e999").unwrap();
     assert_eq!(decoded["k"], json!("1e999"));
+}
+
+#[test]
+fn test_f32_is_written_with_the_fewest_digits() {
+    assert_eq!(
+        encode_default(&vec![0.1f32, 0.7, -1.1, 1e-7, 0.5, 2.0]).unwrap(),
+        "[6]: 0.1,0.7,-1.1,0.0000001,0.5,2"
+    );
+
+    // Whole numbers stay exact, and an `f64` keeps all of its digits.
+    assert_eq!(encode_default(&123456792f32).unwrap(), "123456792");
+    assert_eq!(
+        encode_default(&f64::from(0.1f32)).unwrap(),
+        "0.10000000149011612"
+    );
+
+    // Non-finite values are still null.
+    assert_eq!(
+        encode_default(&vec![f32::NAN, f32::INFINITY]).unwrap(),
+        "[2]: null,null"
+    );
+}
+
+#[test]
+fn test_f32_that_does_not_survive_the_short_form_keeps_its_digits() {
+    // The `f64` nearest to 7.038531e-26 lies halfway between two `f32` values
+    // and rounds to the other one.
+    for value in [7.038531e-26f32, -7.038531e-26] {
+        let encoded = encode_default(&value).unwrap();
+        assert_eq!(decode_default::<f32>(&encoded).unwrap(), value);
+    }
+}
+
+#[test]
+fn test_f32_round_trips_in_every_serde_shape() {
+    #[derive(Serialize, Deserialize, Debug, PartialEq)]
+    struct Meters(f32);
+
+    #[derive(Serialize, Deserialize, Debug, PartialEq)]
+    enum Shape {
+        Empty,
+        Circle(f32),
+        Rect(f32, f32),
+        Named { width: f32 },
+    }
+
+    #[derive(Serialize, Deserialize, Debug, PartialEq)]
+    struct Scores {
+        plain: f32,
+        optional: Option<f32>,
+        newtype: Meters,
+        tuple: (f32, u8),
+        nested: Vec<Vec<f32>>,
+        shapes: Vec<Shape>,
+        map: BTreeMap<String, f32>,
+    }
+
+    let scores = Scores {
+        plain: 0.1,
+        optional: Some(0.2),
+        newtype: Meters(0.3),
+        tuple: (0.4, 5),
+        nested: vec![vec![0.6, 0.7]],
+        shapes: vec![
+            Shape::Empty,
+            Shape::Circle(0.8),
+            Shape::Rect(0.9, 1.1),
+            Shape::Named { width: 1.2 },
+        ],
+        map: BTreeMap::from([("k".to_string(), 1.3)]),
+    };
+
+    let encoded = encode_default(&scores).unwrap();
+    assert_eq!(
+        encoded,
+        "\
+plain: 0.1
+optional: 0.2
+newtype: 0.3
+tuple[2]: 0.4,5
+nested[1]:
+  - [2]: 0.6,0.7
+shapes[4]:
+  - Empty
+  - Circle: 0.8
+  - Rect[2]: 0.9,1.1
+  - Named:
+      width: 1.2
+map:
+  k: 1.3"
+    );
+    assert_eq!(decode_default::<Scores>(&encoded).unwrap(), scores);
+
+    // Map keys go through serde_json's own key serializer.
+    #[derive(Serialize, PartialEq, Eq, PartialOrd, Ord)]
+    struct Key(u8);
+    assert_eq!(
+        encode_default(&BTreeMap::from([(Key(1), 0.1f32)])).unwrap(),
+        "\"1\": 0.1"
+    );
 }

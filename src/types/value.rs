@@ -175,7 +175,7 @@ impl From<usize> for Number {
 
 impl From<f32> for Number {
     fn from(n: f32) -> Self {
-        Number::Float(n as f64)
+        Number::Float(crate::utils::number::widen_f32(n))
     }
 }
 

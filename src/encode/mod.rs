@@ -7,9 +7,11 @@
 //! delimiter (§11.1).
 #[cfg(feature = "json_stream")]
 pub mod json_stream;
+mod serializer;
 pub(crate) mod tabular;
 
 use indexmap::IndexMap;
+use serializer::ShortF32;
 use tabular::{
     collect_row_leaves,
     extract_keyed_tabular_fields,
@@ -82,8 +84,8 @@ use crate::{
 /// # Ok::<(), toon_format::ToonError>(())
 /// ```
 pub fn encode<T: serde::Serialize>(value: &T, options: &EncodeOptions) -> ToonResult<String> {
-    let json_value =
-        serde_json::to_value(value).map_err(|e| ToonError::SerializationError(e.to_string()))?;
+    let json_value = serde_json::to_value(ShortF32(value))
+        .map_err(|e| ToonError::SerializationError(e.to_string()))?;
     let json_value: Value = json_value.into();
     encode_impl(&json_value, options)
 }

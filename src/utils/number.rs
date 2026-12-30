@@ -17,6 +17,21 @@ pub fn format_canonical_number(n: &Number) -> String {
     n.to_string()
 }
 
+/// Widen an `f32` to the `f64` with the same shortest decimal form, so that
+/// `0.1_f32` is written as `0.1` and not as `0.10000000149011612`. Casting
+/// the result back to `f32` gives `n` again. Whole numbers are widened exactly.
+pub(crate) fn widen_f32(n: f32) -> f64 {
+    let exact = f64::from(n);
+    if n.fract() == 0.0 || !n.is_finite() {
+        return exact;
+    }
+    match n.to_string().parse::<f64>() {
+        // Rounding twice is off by one bit for 7.038531e-26 and its negative.
+        Ok(short) if short as f32 == n => short,
+        _ => exact,
+    }
+}
+
 pub(crate) fn format_f64_canonical(f: f64) -> String {
     // Normalize integer-valued floats to integers. The range test is the
     // exact `i64` domain: `i64::MAX as f64` rounds up to 2^63, which is one
